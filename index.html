@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Realistic 3D Particle Rose</title>
+  <!-- Load Tailwind CSS for clean, minimal floating UI controls -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #030305;
+      overflow: hidden;
+      font-family: 'Inter', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+    /* Subtle glassmorphic button styling */
+    .glass-bar {
+      background: rgba(10, 10, 14, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9);
+    }
+    .btn-pill {
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-pill:hover {
+      background: rgba(255, 255, 255, 0.12);
+      transform: translateY(-1px);
+    }
+    .btn-pill:active {
+      transform: translateY(0px) scale(0.97);
+    }
+    /* Custom slim range slider */
+    input[type="range"].crisp-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.15);
+      height: 4px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"].crisp-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #fb7185;
+      cursor: pointer;
+      border: 1.5px solid #fff;
+      box-shadow: 0 0 6px rgba(251, 113, 133, 0.7);
+    }
+  </style>
+</head>
+<body class="bg-[#030305] text-white relative">
+
+  <!-- Minimal Top-Left Title Badge -->
+  <div class="fixed top-4 left-4 sm:top-5 sm:left-6 z-20 pointer-events-none">
+    <div class="flex items-center gap-2">
+      <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+      <h1 class="text-xs sm:text-sm font-semibold tracking-wider uppercase text-neutral-200">
+        Botanical Particle Rose
+      </h1>
+    </div>
+    <p class="text-[11px] text-neutral-400 mt-0.5 pl-4">
+      3D Phyllotaxis &bull; Crisp Surface Shading
+    </p>
+  </div>
+
+  <!-- Full-viewport interactive particle canvas -->
+  <canvas id="roseCanvas"></canvas>
+
+  <!-- Minimal floating control bar -->
+  <div class="fixed bottom-4 sm:bottom-5 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl sm:rounded-full glass-bar max-w-[95vw]">
+    <button
+      id="btnReplay"
+      type="button"
+      class="btn-pill flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs font-medium text-rose-100 bg-rose-600/30 border border-rose-500/40 cursor-pointer"
+      title="Scatter and smoothly reform the rose"
+    >
+      <svg class="w-3.5 h-3.5 text-rose-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+        <path d="M3 3v5h5" />
+      </svg>
+      <span>Reform</span>
+    </button>
+
+    <button
+      id="btnScatter"
+      type="button"
+      class="btn-pill flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs font-medium text-neutral-200 bg-white/5 border border-white/10 cursor-pointer"
+      title="Disperse particles into space"
+    >
+      <svg class="w-3.5 h-3.5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="2" />
+        <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+      </svg>
+      <span>Disperse</span>
+    </button>
+
+    <button
+      id="btnInteractMode"
+      type="button"
+      class="btn-pill flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full text-xs font-medium text-neutral-200 bg-white/5 border border-white/10 cursor-pointer"
+      title="Switch pointer interaction mode"
+    >
+      <span id="modeDot" class="w-2 h-2 rounded-full bg-rose-500"></span>
+      <span id="modeLabel">Repel</span>
+    </button>
+
+    <!-- Glow / Sharpness Slider -->
+    <div class="flex items-center gap-2 px-2.5 py-1 rounded-full bg-white/5 border border-white/10">
+      <span class="text-[11px] text-neutral-300 font-medium">Glow</span>
+      <input
+        id="glowSlider"
+        type="range"
+        min="0"
+        max="100"
+        value="18"
+        class="crisp-slider w-16 sm:w-20"
+        title="Adjust rim glow vs. razor-sharp pinpoint clarity"
+      />
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Realistic 3D-Shaded Crisp Particle Rose
+     * -----------------------------------------------------------------------
+     * 1. Solid Dark Velvet Underpainting: Renders depth-sorted, shaded dark
+     *    botanical silhouettes underneath the particles so inner petals occlude
+     *    background petals cleanly without transparent muddiness.
+     * 2. Razor-Sharp Pinpoint Dots: Uses source-over rendering with crisp
+     *    1px–2.2px dots shaded via 3D surface normals, directional key light,
+     *    and crevice ambient occlusion.
+     * 3. Phyllotaxis Spiral Geometry: 32 sculpted petals arranged by golden
+     *    angle (~137.5°), paired with 5 curved sepals, a shaded thorny stem,
+     *    and two compound pinnate rose leaves with serrated margins & veins.
+     */
+    window.addEventListener('load', () => {
+      const canvas = document.getElementById('roseCanvas');
+      const ctx = canvas.getContext('2d', { alpha: false });
+
+      // UI controls
+      const btnReplay = document.getElementById('btnReplay');
+      const btnScatter = document.getElementById('btnScatter');
+      const btnInteractMode = document.getElementById('btnInteractMode');
+      const modeLabel = document.getElementById('modeLabel');
+      const modeDot = document.getElementById('modeDot');
+      const glowSlider = document.getElementById('glowSlider');
+
+      // Viewport & high-DPI state
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      // Scene data
+      let roseParticles = [];
+      let underpaintingMeshes = [];
+      let ambientSparkles = [];
+
+      // Animation & interaction state
+      let isScattered = false;
+      let assembleStartTime = performance.now();
+      let lastFrameTime = performance.now();
+      let glowIntensity = parseInt(glowSlider.value, 10) / 100; // Default 0.18 (ultra-crisp)
+
+      const pointer = {
+        x: -9999,
+        y: -9999,
+        active: false,
+        mode: 'repel' // 'repel' | 'attract'
+      };
+
+      // Pre-rendered small crisp dot sprites & subtle rim-halo sprite
+      const dotSpriteCache = {};
+      let rimHaloSprite = null;
+
+      /**
+       * Creates a crisp, hard-edged circular dot sprite (no blurry fog) so
+       * thousands of 1px–2.2px pinpoint dots render cleanly at 60 FPS.
+       */
+      function getCrispDotSprite(colorStr) {
+        if (dotSpriteCache[colorStr]) return dotSpriteCache[colorStr];
+
+        const size = 12;
+        const off = document.createElement('canvas');
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext('2d');
+        const c = size / 2;
+
+        // Crisp solid core with 1px anti-aliased edge
+        const grad = octx.createRadialGradient(c, c, 0, c, c, c * 0.85);
+        grad.addColorStop(0.0, colorStr);
+        grad.addColorStop(0.72, colorStr);
+        grad.addColorStop(1.0, 'rgba(0,0,0,0)');
+
+        octx.fillStyle = grad;
+        octx.beginPath();
+        octx.arc(c, c, c * 0.85, 0, Math.PI * 2);
+        octx.fill();
+
+        dotSpriteCache[colorStr] = off;
+        return off;
+      }
+
+      /**
+       * Creates a tight, controlled specular glow sprite used ONLY for the
+       * tiny percentage of bright rim-highlight sparkles when Glow > 0.
+       */
+      function getRimHaloSprite() {
+        if (rimHaloSprite) return rimHaloSprite;
+        const size = 24;
+        const off = document.createElement('canvas');
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext('2d');
+        const c = size / 2;
+
+        const grad = octx.createRadialGradient(c, c, 0, c, c, c);
+        grad.addColorStop(0.0, 'rgba(255, 190, 205, 0.95)');
+        grad.addColorStop(0.3, 'rgba(255, 75, 105, 0.45)');
+        grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+
+        octx.fillStyle = grad;
+        octx.fillRect(0, 0, size, size);
+        rimHaloSprite = off;
+        return off;
+      }
+
+      /**
+       * Linearly interpolates between two RGB arrays and returns a quantized
+       * CSS rgb() string (quantized to step 4 for efficient sprite caching).
+       */
+      function lerpColorQuantized(c1, c2, t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        const r = Math.round((c1[0] + (c2[0] - c1[0]) * clamped) / 4) * 4;
+        const g = Math.round((c1[1] + (c2[1] - c1[1]) * clamped) / 4) * 4;
+        const b = Math.round((c1[2] + (c2[2] - c1[2]) * clamped) / 4) * 4;
+        return `rgb(${r},${g},${b})`;
+      }
+
+      /**
+       * Resizes canvas cleanly using devicePixelRatio and updates scene geometry.
+       */
+      function handleResize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        buildRoseGeometry(false);
+        buildAmbientSparkles();
+      }
+
+      /**
+       * Projects 3D coordinates (x, y, z) into 2D screen space with subtle
+       * perspective and forward tilt so the viewer sees the nested spiral cup.
+       */
+      function project3D(x, y, z, scale, centerX, centerY) {
+        const tiltAngle = 0.28; // Tilt bloom slightly toward camera
+        const cosT = Math.cos(tiltAngle);
+        const sinT = Math.sin(tiltAngle);
+
+        const yRot = y * cosT - z * sinT;
+        const zRot = y * sinT + z * cosT;
+
+        const fov = 980;
+        const depthScale = fov / (fov + zRot * scale * 0.5);
+
+        return {
+          sx: centerX + x * scale * depthScale,
+          sy: centerY + yRot * scale * depthScale,
+          sz: zRot,
+          pScale: depthScale
+        };
+      }
+
+      /**
+       * Evaluates a 3D point and approximate outward surface normal on a single
+       * sculpted rose petal in world space.
+       */
+      function evalPetalPoint(u, v, petalCfg, scale, centerX, centerY) {
+        const {
+          baseAzimuth,
+          radius,
+          width: pWidth,
+          height: pHeight,
+          openAngle,
+          curl,
+          yOffset,
+          ruffle,
+          seed
+        } = petalCfg;
+
+        // Classic heart-rounded rose petal silhouette
+        const envelope = Math.sin(Math.pow(v, 0.65) * Math.PI * 0.87);
+        // Subtle organic edge undulation along the upper margin
+        const wave = 1 + ruffle * Math.sin(u * Math.PI * 2.5 + seed) * Math.pow(v, 2.1);
+
+        const localW = u * (pWidth * 0.5) * envelope;
+        const localH = v * pHeight * wave;
+
+        // Horizontal cupping around the central flower axis
+        const cupAngle = (localW / (radius + v * 26 + 14)) * 1.18;
+
+        // Outward flare + realistic backward lip curl along the top rim (v > 0.64)
+        const rimT = Math.max(0, v - 0.64) / 0.36;
+        const lipCurl = Math.pow(rimT, 2.1) * curl * 21;
+        const spoonDepth = (1 - u * u) * 7.5;
+
+        const radialDist =
+          radius +
+          Math.sin(v * Math.PI * 0.5) * pHeight * Math.sin(openAngle) +
+          lipCurl -
+          spoonDepth;
+
+        const yLocal =
+          yOffset -
+          localH * Math.cos(openAngle * 0.74) +
+          Math.pow(rimT, 2.2) * 9.5;
+
+        const worldAngle = baseAzimuth + cupAngle;
+        const x3d = Math.cos(worldAngle) * radialDist;
+        const z3d = Math.sin(worldAngle) * radialDist;
+
+        // Approximate outward-and-upward surface normal for directional lighting
+        const nx = Math.cos(worldAngle) * Math.sin(openAngle + rimT * 0.55);
+        const ny = -Math.cos(openAngle * 0.75) + rimT * 0.45;
+        const nz = Math.sin(worldAngle) * Math.sin(openAngle + rimT * 0.55);
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+
+        const proj = project3D(x3d, yLocal, z3d, scale, centerX, centerY);
+
+        return {
+          sx: proj.sx,
+          sy: proj.sy,
+          sz: proj.sz,
+          nx: nx / nLen,
+          ny: ny / nLen,
+          nz: nz / nLen,
+          rimT
+        };
+      }
+
+      /**
+       * Generates the solid velvet underpainting polygons and crisp 3D-shaded
+       * particle targets for the 32 phyllotaxis petals, 5 sepals, curved stem,
+       * thorns, and 2 compound pinnate rose leaves.
+       */
+      function generateRoseData() {
+        const targets = [];
+        const meshes = [];
+
+        const baseScale = Math.min(width * 0.9, height * 0.86) / 435;
+        const centerX = width * 0.5;
+        const centerY = height * 0.44;
+
+        // Directional key light from top-left-front (normalized)
+        const lightDir = { x: -0.52, y: -0.68, z: -0.51 };
+        const lLen = Math.hypot(lightDir.x, lightDir.y, lightDir.z);
+        lightDir.x /= lLen;
+        lightDir.y /= lLen;
+        lightDir.z /= lLen;
+
+        // Botanical crimson color stops for true 3D surface shading
+        const COL_OCCLUDED = [36, 2, 8];      // Deep crevice shadow (#240208)
+        const COL_SHADOW   = [118, 8, 24];    // Velvet burgundy shadow (#760818)
+        const COL_MIDTONE  = [208, 20, 48];   // Rich crimson rose (#d01430)
+        const COL_LIT      = [245, 58, 88];   // Sunlit rose petal (#f53a58)
+        const COL_RIM      = [255, 138, 158]; // Crisp coral-pink curled lip (#ff8a9e)
+
+        // -------------------------------------------------------------------
+        // 1. 32 PHYLLOTAXIS SPIRAL PETALS (Golden Angle = 137.508°)
+        // -------------------------------------------------------------------
+        const totalPetals = 32;
+        const goldenAngle = 2.39996323; // 137.508 degrees in radians
+
+        for (let p = 0; p < totalPetals; p++) {
+          // t = 0 is the tight innermost bud center, t = 1 is the outermost broad petal
+          const t = p / (totalPetals - 1);
+          const smoothT = Math.pow(t, 0.88);
+
+          const petalCfg = {
+            baseAzimuth: p * goldenAngle + 0.4,
+            radius: 9 + smoothT * 68,
+            width: 18 + smoothT * 82,
+            height: 38 + smoothT * 46,
+            openAngle: 0.14 + Math.pow(t, 1.15) * 1.04,
+            curl: 0.35 + smoothT * 0.42,
+            yOffset: -29 + smoothT * 36,
+            ruffle: 0.05 + smoothT * 0.16,
+            seed: p * 3.71
+          };
+
+          // Build a clean polygon outline for the dark velvet petal underpainting
+          const outlinePts = [];
+          const steps = 10;
+          // Left margin from base (v=0) to top (v=1)
+          for (let s = 0; s <= steps; s++) {
+            const v = s / steps;
+            const pt = evalPetalPoint(-0.98, v, petalCfg, baseScale, centerX, centerY);
+            outlinePts.push({ x: pt.sx, y: pt.sy, z: pt.sz });
+          }
+          // Top curved lip from left (u=-1) to right (u=+1)
+          for (let s = 1; s < steps; s++) {
+            const u = -1 + (2 * s) / steps;
+            const pt = evalPetalPoint(u, 1.0, petalCfg, baseScale, centerX, centerY);
+            outlinePts.push({ x: pt.sx, y: pt.sy, z: pt.sz });
+          }
+          // Right margin from top (v=1) back to base (v=0)
+          for (let s = steps; s >= 0; s--) {
+            const v = s / steps;
+            const pt = evalPetalPoint(0.98, v, petalCfg, baseScale, centerX, centerY);
+            outlinePts.push({ x: pt.sx, y: pt.sy, z: pt.sz });
+          }
+
+          const avgZ = outlinePts.reduce((acc, pt) => acc + pt.z, 0) / outlinePts.length;
+          // Dark velvet under-fill: slightly warmer burgundy on outer petals, near-black in core
+          const fillTone = lerpColorQuantized([18, 1, 4], [54, 4, 12], smoothT * 0.85);
+          meshes.push({
+            points: outlinePts,
+            avgZ,
+            fillStyle: fillTone,
+            strokeStyle: 'rgba(95, 8, 22, 0.32)'
+          });
+
+          // Sample crisp particles across the petal surface
+          const ptsPerPetal = Math.round(135 + smoothT * 265);
+          for (let i = 0; i < ptsPerPetal; i++) {
+            // Concentrate slightly higher density near the upper rim and outer margins
+            // so every petal boundary reads with crisp definition
+            const isRimLine = i < ptsPerPetal * 0.22;
+            let u, v;
+
+            if (isRimLine) {
+              // Crisp edge-defining rim particles along the curled top and upper sides
+              u = (Math.random() * 2 - 1);
+              v = 0.94 + Math.random() * 0.06;
+            } else {
+              v = Math.pow(Math.random(), 0.62);
+              const signU = Math.random() < 0.5 ? -1 : 1;
+              u = signU * Math.pow(Math.random(), 0.78);
+            }
+
+            const pt = evalPetalPoint(u, v, petalCfg, baseScale, centerX, centerY);
+
+            // Compute 3D directional diffuse lighting + ambient occlusion
+            const ndotl = pt.nx * lightDir.x + pt.ny * lightDir.y + pt.nz * lightDir.z;
+            const diffuse = Math.max(0, ndotl);
+
+            // Ambient occlusion: deep lower crevices (low v, inner petals) are dark
+            const ao = Math.min(1, (0.25 + 0.75 * Math.pow(v, 0.85)) * (0.45 + 0.55 * smoothT));
+
+            // Rim specular boost strictly along the curled upper edge
+            const edgeFactor = Math.max(
+              Math.pow(v, 3.2),
+              Math.abs(u) > 0.92 ? Math.pow(v, 1.3) * 0.85 : 0
+            );
+
+            const shade = ao * (0.28 + 0.72 * diffuse);
+            let colorStr;
+            let isRimHighlight = false;
+
+            if (edgeFactor > 0.78 && (diffuse > 0.22 || isRimLine)) {
+              const rimMix = Math.min(1, (edgeFactor - 0.78) / 0.22);
+              colorStr = lerpColorQuantized(COL_LIT, COL_RIM, rimMix);
+              isRimHighlight = rimMix > 0.55;
+            } else if (shade > 0.58) {
+              colorStr = lerpColorQuantized(COL_MIDTONE, COL_LIT, (shade - 0.58) / 0.42);
+            } else if (shade > 0.26) {
+              colorStr = lerpColorQuantized(COL_SHADOW, COL_MIDTONE, (shade - 0.26) / 0.32);
+            } else {
+              colorStr = lerpColorQuantized(COL_OCCLUDED, COL_SHADOW, shade / 0.26);
+            }
+
+            // Crisp pinpoint particle sizing (1.05px to 2.05px)
+            const dotRadius = (isRimHighlight ? 1.45 : 1.1 + Math.random() * 0.75) * Math.max(0.8, Math.min(1.25, baseScale));
+
+            targets.push({
+              tx: pt.sx,
+              ty: pt.sy,
+              tz: pt.sz,
+              sprite: getCrispDotSprite(colorStr),
+              radius: dotRadius,
+              alpha: isRimHighlight ? 0.98 : 0.82 + Math.random() * 0.16,
+              phase: Math.random() * Math.PI * 2,
+              speed: 0.7 + Math.random() * 1.1,
+              isRimHighlight
+            });
+          }
+        }
+
+        // Botanical green color stops for sepals, stem, and compound leaves
+        const GRN_DARK   = [10, 48, 20];    // Deep forest shadow (#0a3014)
+        const GRN_MID    = [22, 128, 52];   // Rich botanical green (#168034)
+        const GRN_BRIGHT = [74, 222, 128];  // Crisp emerald vein/edge (#4ade80)
+        const GRN_SPEC   = [155, 248, 185]; // Bright lime-mint highlight (#9bf8b9)
+
+        // -------------------------------------------------------------------
+        // 2. FIVE POINTED CALYX SEPALS (Curving out & down beneath bloom)
+        // -------------------------------------------------------------------
+        const sepalCount = 5;
+        for (let s = 0; s < sepalCount; s++) {
+          const sAngle = (s / sepalCount) * Math.PI * 2 + 0.32;
+          const perpAngle = sAngle + Math.PI * 0.5;
+
+          // Underpainting polygon for each sepal
+          const sepalPoly = [];
+          for (let step = 0; step <= 6; step++) {
+            const t = step / 6;
+            const halfW = (1 - t) * 10.5 * Math.sin(Math.pow(t, 0.4) * Math.PI * 0.85);
+            const r = 11 + t * 56;
+            const y3d = 18 + Math.sin(t * Math.PI) * 11 + t * 11;
+            const pL = project3D(
+              Math.cos(sAngle) * r - Math.cos(perpAngle) * halfW,
+              y3d,
+              Math.sin(sAngle) * r - Math.sin(perpAngle) * halfW,
+              baseScale,
+              centerX,
+              centerY
+            );
+            sepalPoly.push({ x: pL.sx, y: pL.sy, z: pL.sz });
+          }
+          for (let step = 5; step >= 0; step--) {
+            const t = step / 6;
+            const halfW = (1 - t) * 10.5 * Math.sin(Math.pow(t, 0.4) * Math.PI * 0.85);
+            const r = 11 + t * 56;
+            const y3d = 18 + Math.sin(t * Math.PI) * 11 + t * 11;
+            const pR = project3D(
+              Math.cos(sAngle) * r + Math.cos(perpAngle) * halfW,
+              y3d,
+              Math.sin(sAngle) * r + Math.sin(perpAngle) * halfW,
+              baseScale,
+              centerX,
+              centerY
+            );
+            sepalPoly.push({ x: pR.sx, y: pR.sy, z: pR.sz });
+          }
+          meshes.push({
+            points: sepalPoly,
+            avgZ: sepalPoly.reduce((a, b) => a + b.z, 0) / sepalPoly.length,
+            fillStyle: 'rgb(6, 28, 12)',
+            strokeStyle: 'rgba(34, 150, 70, 0.35)'
+          });
+
+          const ptsPerSepal = 95;
+          for (let i = 0; i < ptsPerSepal; i++) {
+            const t = Math.pow(Math.random(), 0.78);
+            const maxHalfW = (1 - t) * 10.5 * Math.sin(Math.pow(t, 0.4) * Math.PI * 0.85);
+            const sideNorm = (Math.random() * 2 - 1);
+            const side = sideNorm * maxHalfW;
+
+            const r = 11 + t * 56;
+            const y3d = 18 + Math.sin(t * Math.PI) * 11 + t * 11;
+            const x3d = Math.cos(sAngle) * r + Math.cos(perpAngle) * side;
+            const z3d = Math.sin(sAngle) * r + Math.sin(perpAngle) * side;
+
+            const proj = project3D(x3d, y3d, z3d, baseScale, centerX, centerY);
+            const isEdgeOrRidge = Math.abs(sideNorm) > 0.78 || Math.abs(sideNorm) < 0.14 || t > 0.84;
+
+            const colorStr = isEdgeOrRidge
+              ? lerpColorQuantized(GRN_BRIGHT, GRN_SPEC, t * 0.7)
+              : lerpColorQuantized(GRN_DARK, GRN_MID, 0.4 + 0.6 * t);
+
+            targets.push({
+              tx: proj.sx,
+              ty: proj.sy,
+              tz: proj.sz,
+              sprite: getCrispDotSprite(colorStr),
+              radius: (isEdgeOrRidge ? 1.35 : 1.15) * Math.max(0.8, Math.min(1.25, baseScale)),
+              alpha: 0.92,
+              phase: Math.random() * Math.PI * 2,
+              speed: 0.9 + Math.random(),
+              isRimHighlight: isEdgeOrRidge && t > 0.7
+            });
+          }
+        }
+
+        // -------------------------------------------------------------------
+        // 3. CYLINDRICAL SHADED CURVED STEM & THORNS
+        // -------------------------------------------------------------------
+        const stemStartY = 20;
+        const stemEndY = 224;
+        const getStemCenterX = (y) => {
+          const t = (y - stemStartY) / (stemEndY - stemStartY);
+          return Math.sin(t * Math.PI * 0.85) * 7.0 - t * 3.5;
+        };
+
+        // Stem underpainting ribbon
+        const stemLeft = [];
+        const stemRight = [];
+        for (let s = 0; s <= 14; s++) {
+          const t = s / 14;
+          const y3d = stemStartY + t * (stemEndY - stemStartY);
+          const cx = getStemCenterX(y3d);
+          const halfThick = 3.8 + (1 - t) * 1.4;
+          const pL = project3D(cx - halfThick, y3d, 0, baseScale, centerX, centerY);
+          const pR = project3D(cx + halfThick, y3d, 0, baseScale, centerX, centerY);
+          stemLeft.push({ x: pL.sx, y: pL.sy, z: pL.sz });
+          stemRight.unshift({ x: pR.sx, y: pR.sy, z: pR.sz });
+        }
+        meshes.push({
+          points: stemLeft.concat(stemRight),
+          avgZ: 4,
+          fillStyle: 'rgb(6, 26, 11)',
+          strokeStyle: 'rgba(34, 145, 68, 0.3)'
+        });
+
+        const stemParticles = 860;
+        for (let i = 0; i < stemParticles; i++) {
+          const t = Math.random();
+          const y3d = stemStartY + t * (stemEndY - stemStartY);
+          const cx = getStemCenterX(y3d);
+
+          // Sample on cylindrical surface (biased toward perimeter for sharp edges)
+          const theta = Math.random() * Math.PI * 2;
+          const maxR = 3.6 + (1 - t) * 1.3;
+          const radialFrac = Math.pow(Math.random(), 0.35);
+          const r = maxR * radialFrac;
+
+          const x3d = cx + Math.cos(theta) * r;
+          const z3d = Math.sin(theta) * r;
+          const proj = project3D(x3d, y3d, z3d, baseScale, centerX, centerY);
+
+          // Cylindrical shading: left-front side is sunlit, right side is darker forest green
+          const nx = Math.cos(theta);
+          const nz = Math.sin(theta);
+          const cylLight = Math.max(0, nx * -0.72 + nz * -0.68);
+          const isRimRidge = Math.abs(nx) > 0.86 || (cylLight > 0.78 && radialFrac > 0.75);
+
+          const colorStr = isRimRidge
+            ? lerpColorQuantized(GRN_BRIGHT, GRN_SPEC, cylLight)
+            : lerpColorQuantized(GRN_DARK, GRN_MID, 0.25 + 0.75 * cylLight);
+
+          targets.push({
+            tx: proj.sx,
+            ty: proj.sy,
+            tz: proj.sz,
+            sprite: getCrispDotSprite(colorStr),
+            radius: (isRimRidge ? 1.35 : 1.15) * Math.max(0.8, Math.min(1.25, baseScale)),
+            alpha: 0.92,
+            phase: Math.random() * Math.PI * 2,
+            speed: 0.8 + Math.random(),
+            isRimHighlight: false
+          });
+        }
+
+        // Sharp curved rose thorns along the stem
+        const thorns = [
+          { y: 66, dir: 1 },
+          { y: 112, dir: -1 },
+          { y: 158, dir: 1 },
+          { y: 194, dir: -1 }
+        ];
+        thorns.forEach((thorn) => {
+          const baseX = getStemCenterX(thorn.y);
+          for (let i = 0; i < 32; i++) {
+            const u = Math.random();
+            const v = (Math.random() - 0.5) * (1 - u) * 5.2;
+            const x3d = baseX + thorn.dir * (3.6 + u * 8.5);
+            // Slight downward hook curve characteristic of rose thorns
+            const y3d = thorn.y + v + Math.pow(u, 1.8) * 3.2;
+            const proj = project3D(x3d, y3d, 0, baseScale, centerX, centerY);
+
+            const colorStr = lerpColorQuantized(GRN_MID, GRN_SPEC, 0.35 + 0.65 * u);
+            targets.push({
+              tx: proj.sx,
+              ty: proj.sy,
+              tz: proj.sz,
+              sprite: getCrispDotSprite(colorStr),
+              radius: 1.2 * Math.max(0.8, Math.min(1.25, baseScale)),
+              alpha: 0.95,
+              phase: Math.random() * Math.PI * 2,
+              speed: 1.0,
+              isRimHighlight: false
+            });
+          }
+        });
+
+        // -------------------------------------------------------------------
+        // 4. COMPOUND PINNATE ROSE LEAVES (Terminal + Paired Lateral Leaflets)
+        // -------------------------------------------------------------------
+        /**
+         * Adds an individual serrated leaflet with a recessed central midrib
+         * and branching herringbone lateral veins.
+         */
+        function addLeaflet(originX, originY, originZ, sideDir, length, maxWidth, angleRad, particleCount) {
+          const cosA = Math.cos(angleRad);
+          const sinA = Math.sin(angleRad);
+
+          const evalLeafletPt = (u, sideSign, magV) => {
+            // Ovate pointed rose leaflet profile with sharp serrated teeth
+            const profile = Math.sin(Math.pow(u, 0.7) * Math.PI);
+            const teeth = 1 + 0.11 * Math.abs(Math.sin(u * Math.PI * 10)) * Math.pow(magV, 1.8);
+
+            const localX = u * length;
+            const archY = Math.sin(u * Math.PI) * 5.5 - Math.pow(u, 2.2) * 6.5;
+            const localY = sideSign * magV * (maxWidth * 0.5) * profile * teeth + archY;
+
+            // V-shaped fold along the central midrib for realistic 3D leaf volume
+            const vFoldZ = magV * 4.5 + Math.sin(u * Math.PI) * 4.0;
+
+            const rotX = localX * cosA - localY * sinA;
+            const rotY = localX * sinA + localY * cosA;
+
+            return project3D(
+              originX + sideDir * rotX,
+              originY - rotY,
+              originZ + vFoldZ,
+              baseScale,
+              centerX,
+              centerY
+            );
+          };
+
+          // Dark forest-green leaflet underpainting silhouette
+          const poly = [];
+          const steps = 8;
+          for (let s = 0; s <= steps; s++) {
+            const p = evalLeafletPt(s / steps, 1, 1.0);
+            poly.push({ x: p.sx, y: p.sy, z: p.sz });
+          }
+          for (let s = steps - 1; s >= 1; s--) {
+            const p = evalLeafletPt(s / steps, -1, 1.0);
+            poly.push({ x: p.sx, y: p.sy, z: p.sz });
+          }
+          meshes.push({
+            points: poly,
+            avgZ: poly.reduce((a, b) => a + b.z, 0) / poly.length,
+            fillStyle: 'rgb(5, 25, 10)',
+            strokeStyle: 'rgba(38, 165, 78, 0.35)'
+          });
+
+          // Crisp particles on midrib, lateral veins, serrated edge, and blade
+          for (let i = 0; i < particleCount; i++) {
+            const roll = Math.random();
+            let u, sideSign, magV, featureType = 'blade';
+
+            if (roll < 0.16) {
+              // Central midrib vein
+              u = Math.random();
+              sideSign = 1;
+              magV = (Math.random() - 0.5) * 0.03;
+              featureType = 'vein';
+            } else if (roll < 0.36) {
+              // Lateral herringbone veins
+              const veinIdx = Math.floor(Math.random() * 5) + 1;
+              const startU = veinIdx / 6.3;
+              const prog = Math.random();
+              sideSign = Math.random() < 0.5 ? -1 : 1;
+              u = Math.min(0.95, startU + prog * 0.15);
+              magV = prog * 0.92 + (Math.random() - 0.5) * 0.03;
+              featureType = 'vein';
+            } else if (roll < 0.62) {
+              // Crisp serrated perimeter
+              u = Math.pow(Math.random(), 0.85);
+              sideSign = Math.random() < 0.5 ? -1 : 1;
+              magV = 0.96 + Math.random() * 0.04;
+              featureType = 'edge';
+            } else {
+              // Interior leaf lamina
+              u = Math.random();
+              sideSign = Math.random() < 0.5 ? -1 : 1;
+              magV = Math.sqrt(Math.random()) * 0.94;
+            }
+
+            const proj = evalLeafletPt(u, sideSign, magV);
+
+            // Upper half of leaf catches more top-left light than lower half
+            const upperLight = sideSign > 0 ? 0.72 : 0.38;
+            let colorStr;
+            if (featureType === 'vein' || featureType === 'edge') {
+              colorStr = lerpColorQuantized(GRN_BRIGHT, GRN_SPEC, upperLight * 0.85);
+            } else {
+              colorStr = lerpColorQuantized(GRN_DARK, GRN_MID, upperLight * (0.4 + 0.6 * magV));
+            }
+
+            targets.push({
+              tx: proj.sx,
+              ty: proj.sy,
+              tz: proj.sz,
+              sprite: getCrispDotSprite(colorStr),
+              radius: (featureType !== 'blade' ? 1.3 : 1.1) * Math.max(0.8, Math.min(1.25, baseScale)),
+              alpha: featureType !== 'blade' ? 0.95 : 0.84,
+              phase: Math.random() * Math.PI * 2,
+              speed: 0.8 + Math.random(),
+              isRimHighlight: false
+            });
+          }
+        }
+
+        /**
+         * Builds a complete compound pinnate rose leaf (rachis stalk + 2 lateral
+         * leaflets + 1 larger terminal leaflet).
+         */
+        function addCompoundRoseLeaf(attachY, sideDir, mainAngle, scaleFactor) {
+          const attachX = getStemCenterX(attachY);
+          const rachisLen = 46 * scaleFactor;
+          const cosA = Math.cos(mainAngle);
+          const sinA = Math.sin(mainAngle);
+
+          // Draw central leaf stalk (rachis)
+          for (let i = 0; i < 95; i++) {
+            const rt = Math.random();
+            const rx = attachX + sideDir * cosA * (rt * rachisLen);
+            const ry = attachY - sinA * (rt * rachisLen) + (Math.random() - 0.5) * 1.6;
+            const proj = project3D(rx, ry, 2, baseScale, centerX, centerY);
+
+            targets.push({
+              tx: proj.sx,
+              ty: proj.sy,
+              tz: proj.sz,
+              sprite: getCrispDotSprite(lerpColorQuantized(GRN_MID, GRN_BRIGHT, 0.65)),
+              radius: 1.25 * Math.max(0.8, Math.min(1.25, baseScale)),
+              alpha: 0.92,
+              phase: Math.random() * Math.PI * 2,
+              speed: 0.9,
+              isRimHighlight: false
+            });
+          }
+
+          // Pair of lateral leaflets midway along the rachis
+          const latDist = 26 * scaleFactor;
+          const latX = attachX + sideDir * cosA * latDist;
+          const latY = attachY - sinA * latDist;
+
+          addLeaflet(
+            latX,
+            latY,
+            3,
+            sideDir,
+            52 * scaleFactor,
+            27 * scaleFactor,
+            mainAngle + 0.78,
+            290
+          );
+          addLeaflet(
+            latX,
+            latY,
+            3,
+            sideDir,
+            50 * scaleFactor,
+            26 * scaleFactor,
+            mainAngle - 0.78,
+            280
+          );
+
+          // Larger terminal leaflet at the tip of the rachis
+          const tipX = attachX + sideDir * cosA * (rachisLen - 2);
+          const tipY = attachY - sinA * (rachisLen - 2);
+          addLeaflet(
+            tipX,
+            tipY,
+            4,
+            sideDir,
+            78 * scaleFactor,
+            39 * scaleFactor,
+            mainAngle,
+            460
+          );
+        }
+
+        // Left upper compound rose leaf
+        addCompoundRoseLeaf(82, -1, 0.36, 1.02);
+
+        // Right lower compound rose leaf
+        addCompoundRoseLeaf(132, 1, -0.22, 0.94);
+
+        // Sort underpainting meshes from back (highest Z) to front (lowest Z)
+        meshes.sort((a, b) => b.avgZ - a.avgZ);
+
+        return { targets, meshes };
+      }
+
+      /**
+       * Builds or updates the rose particle system and underpainting meshes.
+       */
+      function buildRoseGeometry(resetPositions = true) {
+        const { targets, meshes } = generateRoseData();
+        underpaintingMeshes = meshes;
+
+        if (resetPositions || roseParticles.length === 0) {
+          roseParticles = targets.map((t) => {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = (0.28 + Math.random() * 0.8) * Math.max(width, height);
+            return {
+              x: width * 0.5 + Math.cos(angle) * dist,
+              y: height * 0.5 + Math.sin(angle) * dist,
+              vx: (Math.random() - 0.5) * 4,
+              vy: (Math.random() - 0.5) * 4,
+              tx: t.tx,
+              ty: t.ty,
+              tz: t.tz,
+              sprite: t.sprite,
+              radius: t.radius,
+              alpha: t.alpha,
+              phase: t.phase,
+              speed: t.speed,
+              isRimHighlight: t.isRimHighlight,
+              delay: Math.random() * 0.4,
+              easeRate: 0.048 + Math.random() * 0.032
+            };
+          });
+          isScattered = false;
+          assembleStartTime = performance.now();
+        } else {
+          const count = Math.min(roseParticles.length, targets.length);
+          for (let i = 0; i < count; i++) {
+            roseParticles[i].tx = targets[i].tx;
+            roseParticles[i].ty = targets[i].ty;
+            roseParticles[i].tz = targets[i].tz;
+            roseParticles[i].radius = targets[i].radius;
+          }
+        }
+      }
+
+      /**
+       * Creates subtle, crisp ambient crimson sparkles drifting around the bloom.
+       */
+      function buildAmbientSparkles() {
+        const count = Math.min(110, Math.floor((width * height) / 10000));
+        const cx = width * 0.5;
+        const cy = height * 0.36;
+        const radiusX = Math.min(width * 0.4, 245);
+        const radiusY = Math.min(height * 0.3, 195);
+
+        const sparkleSprites = [
+          getCrispDotSprite('rgb(220,36,68)'),
+          getCrispDotSprite('rgb(255,112,140)'),
+          getCrispDotSprite('rgb(164,16,40)')
+        ];
+
+        ambientSparkles = Array.from({ length: count }, (_, idx) => {
+          const angle = Math.random() * Math.PI * 2;
+          const rNorm = 0.62 + Math.random() * 0.65;
+          const x = cx + Math.cos(angle) * radiusX * rNorm;
+          const y = cy + Math.sin(angle) * radiusY * rNorm;
+
+          return {
+            x,
+            y,
+            originX: x,
+            originY: y,
+            vx: (Math.random() - 0.5) * 0.22,
+            vy: -0.06 - Math.random() * 0.18,
+            radius: 0.9 + Math.random() * 1.1,
+            sprite: sparkleSprites[idx % sparkleSprites.length],
+            phase: Math.random() * Math.PI * 2,
+            twinkleSpeed: 1.4 + Math.random() * 2.0
+          };
+        });
+      }
+
+      /**
+       * Disperses particles outward into a swirling cloud.
+       */
+      function triggerScatter() {
+        isScattered = true;
+        const cx = width * 0.5;
+        const cy = height * 0.45;
+
+        for (let i = 0; i < roseParticles.length; i++) {
+          const p = roseParticles[i];
+          const dx = p.x - cx + (Math.random() - 0.5) * 40;
+          const dy = p.y - cy + (Math.random() - 0.5) * 40;
+          const dist = Math.hypot(dx, dy) || 1;
+          const burst = 4.5 + Math.random() * 11;
+
+          p.vx = (dx / dist) * burst - (dy / dist) * (burst * 0.42);
+          p.vy = (dy / dist) * burst + (dx / dist) * (burst * 0.42);
+        }
+      }
+
+      /**
+       * Smoothly converges all particles back into the crisp rose formation.
+       */
+      function triggerReform() {
+        if (!isScattered) {
+          triggerScatter();
+          setTimeout(() => {
+            isScattered = false;
+            assembleStartTime = performance.now();
+            for (let i = 0; i < roseParticles.length; i++) {
+              roseParticles[i].delay = Math.random() * 0.35;
+            }
+          }, 360);
+        } else {
+          isScattered = false;
+          assembleStartTime = performance.now();
+          for (let i = 0; i < roseParticles.length; i++) {
+            roseParticles[i].delay = Math.random() * 0.35;
+          }
+        }
+      }
+
+      // Event Listeners
+      btnReplay.addEventListener('click', triggerReform);
+      btnScatter.addEventListener('click', triggerScatter);
+
+      btnInteractMode.addEventListener('click', () => {
+        if (pointer.mode === 'repel') {
+          pointer.mode = 'attract';
+          modeLabel.textContent = 'Attract';
+          modeDot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        } else {
+          pointer.mode = 'repel';
+          modeLabel.textContent = 'Repel';
+          modeDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        }
+      });
+
+      glowSlider.addEventListener('input', (e) => {
+        glowIntensity = parseInt(e.target.value, 10) / 100;
+      });
+
+      function updatePointer(clientX, clientY) {
+        pointer.x = clientX;
+        pointer.y = clientY;
+        pointer.active = true;
+      }
+
+      window.addEventListener('mousemove', (e) => updatePointer(e.clientX, e.clientY));
+      window.addEventListener('mouseleave', () => { pointer.active = false; });
+
+      window.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches.length > 0) updatePointer(e.touches[0].clientX, e.touches[0].clientY);
+      }, { passive: true });
+
+      window.addEventListener('touchend', () => { pointer.active = false; });
+      window.addEventListener('resize', handleResize);
+
+      /**
+       * Main 60 FPS animation loop.
+       */
+      function animate(now) {
+        lastFrameTime = now;
+        const elapsedSinceAssemble = (now - assembleStartTime) / 1000;
+        const timeSec = now * 0.001;
+
+        // 1. Clear background with deep obsidian (#030305)
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#030305';
+        ctx.fillRect(0, 0, width, height);
+
+        // 2. Render Solid Dark Velvet Underpainting when assembled
+        // This gives every petal, sepal, stem, and leaf crisp occlusion & depth
+        // so background particles never bleed muddily through foreground petals.
+        const formationProgress = isScattered
+          ? 0
+          : Math.min(1, Math.max(0, (elapsedSinceAssemble - 0.35) / 1.35));
+
+        if (formationProgress > 0.02) {
+          ctx.globalAlpha = formationProgress * 0.94;
+          ctx.lineWidth = 0.85;
+          for (let m = 0; m < underpaintingMeshes.length; m++) {
+            const mesh = underpaintingMeshes[m];
+            const pts = mesh.points;
+            if (pts.length < 3) continue;
+
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) {
+              ctx.lineTo(pts[k].x, pts[k].y);
+            }
+            ctx.closePath();
+            ctx.fillStyle = mesh.fillStyle;
+            ctx.fill();
+            if (mesh.strokeStyle) {
+              ctx.strokeStyle = mesh.strokeStyle;
+              ctx.stroke();
+            }
+          }
+        }
+
+        // 3. Draw Crisp Ambient Sparkles
+        for (let i = 0; i < ambientSparkles.length; i++) {
+          const s = ambientSparkles[i];
+          s.x += s.vx + Math.sin(timeSec * 0.7 + s.phase) * 0.12;
+          s.y += s.vy + Math.cos(timeSec * 0.6 + s.phase) * 0.1;
+
+          const dx = s.x - s.originX;
+          const dy = s.y - s.originY;
+          if (dx * dx + dy * dy > 3400) {
+            s.x = s.originX + (Math.random() - 0.5) * 18;
+            s.y = s.originY + (Math.random() - 0.5) * 18;
+          }
+
+          const twinkle = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(timeSec * s.twinkleSpeed + s.phase));
+          ctx.globalAlpha = twinkle * 0.85;
+          const dSize = s.radius * 2.6;
+          ctx.drawImage(s.sprite, s.x - dSize * 0.5, s.y - dSize * 0.5, dSize, dSize);
+        }
+
+        // 4. Update & Draw Crisp Pinpoint Rose Particles (source-over = zero color blowout)
+        const interactRadius = Math.min(width, height) * 0.15;
+        const interactRadiusSq = interactRadius * interactRadius;
+        const rimHighlights = [];
+
+        for (let i = 0; i < roseParticles.length; i++) {
+          const p = roseParticles[i];
+
+          // Subtle micro-shimmer when settled so the rose stays crisp
+          const breatheX = Math.sin(timeSec * p.speed + p.phase) * 0.35;
+          const breatheY = Math.cos(timeSec * (p.speed * 0.9) + p.phase) * 0.35;
+          const targetX = p.tx + breatheX;
+          const targetY = p.ty + breatheY;
+
+          if (isScattered) {
+            p.vx *= 0.985;
+            p.vy *= 0.985;
+            p.vx += Math.sin(timeSec * 1.4 + p.phase) * 0.04;
+            p.vy += Math.cos(timeSec * 1.3 + p.phase) * 0.04;
+            p.x += p.vx;
+            p.y += p.vy;
+
+            if (p.x < 10 || p.x > width - 10) p.vx *= -0.8;
+            if (p.y < 10 || p.y > height - 10) p.vy *= -0.8;
+          } else if (elapsedSinceAssemble > p.delay) {
+            const dx = targetX - p.x;
+            const dy = targetY - p.y;
+            const distSq = dx * dx + dy * dy;
+
+            if (distSq > 120) {
+              const swirl = 0.017;
+              p.vx += (dx * p.easeRate - dy * swirl);
+              p.vy += (dy * p.easeRate + dx * swirl);
+            } else {
+              p.vx += dx * (p.easeRate * 1.9);
+              p.vy += dy * (p.easeRate * 1.9);
+            }
+
+            p.vx *= 0.81;
+            p.vy *= 0.81;
+            p.x += p.vx;
+            p.y += p.vy;
+          } else {
+            p.x += Math.sin(timeSec * 2 + p.phase) * 0.4;
+            p.y += Math.cos(timeSec * 2 + p.phase) * 0.4;
+          }
+
+          // Pointer repulsion / attraction field
+          if (pointer.active) {
+            const pdx = p.x - pointer.x;
+            const pdy = p.y - pointer.y;
+            const pDistSq = pdx * pdx + pdy * pdy;
+
+            if (pDistSq < interactRadiusSq && pDistSq > 0.1) {
+              const pDist = Math.sqrt(pDistSq);
+              const force = (1 - pDist / interactRadius) * 6.0;
+              const dir = pointer.mode === 'repel' ? 1 : -0.65;
+              p.vx += (pdx / pDist) * force * dir;
+              p.vy += (pdy / pDist) * force * dir;
+            }
+          }
+
+          // Render crisp dot sprite (diameter ~ 2.1px to 4.1px including 1px AA margin)
+          const shimmer = 0.88 + 0.12 * Math.sin(timeSec * (p.speed * 1.5) + p.phase);
+          ctx.globalAlpha = Math.min(1, p.alpha * shimmer);
+          const drawSize = p.radius * 2.55;
+          ctx.drawImage(
+            p.sprite,
+            p.x - drawSize * 0.5,
+            p.y - drawSize * 0.5,
+            drawSize,
+            drawSize
+          );
+
+          // Collect bright curled-rim highlights for subtle selective glow
+          if (p.isRimHighlight && glowIntensity > 0.02) {
+            rimHighlights.push(p);
+          }
+        }
+
+        // 5. Selective, Controlled Rim Specular Glow (ONLY on curled top petal edges)
+        if (rimHighlights.length > 0 && glowIntensity > 0.02) {
+          const halo = getRimHaloSprite();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = glowIntensity * 0.45;
+          const haloSize = 7 + glowIntensity * 9;
+
+          for (let i = 0; i < rimHighlights.length; i += 2) {
+            const p = rimHighlights[i];
+            ctx.drawImage(
+              halo,
+              p.x - haloSize * 0.5,
+              p.y - haloSize * 0.5,
+              haloSize,
+              haloSize
+            );
+          }
+        }
+
+        requestAnimationFrame(animate);
+      }
+
+      // Initialize geometry and start animation loop
+      handleResize();
+      buildRoseGeometry(true);
+      buildAmbientSparkles();
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>
